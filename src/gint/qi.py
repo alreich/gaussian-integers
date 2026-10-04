@@ -75,15 +75,18 @@ class Qi(Complex):
     # Change via Qi.set_max_denominator(...)
     _max_denominator = 1_000_000
 
-    # A composite string like '(1/2-3/5j)', '3/5j', or '-2i': an optional
-    # signed real part, an optional signed-imaginary+unit part, at least
-    # one of the two required. Numbers may be plain integers, fractions
-    # ("num/den"), or decimals ("3.4").
+    # A composite string like '(1/2-3/5j)', '3/5j', '-2i', or 'j': an
+    # optional signed real part, an optional signed-imaginary+unit part,
+    # at least one of the two required. Numbers may be plain integers,
+    # fractions ("num/den"), or decimals ("3.4"). As in Python's complex
+    # and in the hyprat package's Hy, a coefficient of 1 may be left out
+    # in front of the unit: 'j', '-j', '1/2+j', '(-1/3-j)'.
     _NUMBER = r'[+-]?\d+(?:\.\d+)?(?:/\d+)?'
+    _UNSIGNED = r'\d+(?:\.\d+)?(?:/\d+)?'
     _PAIR_RE = re.compile(
-        rf'^(?P<real>{_NUMBER})(?P<sign>[+-])(?P<imag>\d+(?:\.\d+)?(?:/\d+)?)[ij]$'
+        rf'^(?P<real>{_NUMBER})(?P<sign>[+-])(?P<imag>(?:{_UNSIGNED})?)[ij]$'
     )
-    _IMAG_ONLY_RE = re.compile(rf'^(?P<imag>{_NUMBER})[ij]$')
+    _IMAG_ONLY_RE = re.compile(rf'^(?P<imag>[+-]?(?:{_UNSIGNED})?)[ij]$')
 
     # ---------------- Construction -----------------------
 
@@ -124,7 +127,8 @@ class Qi(Complex):
     @classmethod
     def _parse_string(cls, s):
         """Parse a full Qi string representation, e.g. '(1/2-3/5j)',
-        '3/5j', '-2i', or a bare real like '4/6'. Returns a
+        '3/5j', '-2i', 'j', '(-1+j)', or a bare real like '4/6'. A
+        coefficient of 1 may be left out in front of the unit. Returns a
         (Fraction, Fraction) pair. Raises ValueError if unparsable."""
         s = s.strip()
         inner = s
@@ -135,12 +139,17 @@ class Qi(Complex):
             m = cls._PAIR_RE.match(inner)
             if m:
                 real = Fraction(m.group('real'))
-                mag = Fraction(m.group('imag'))
+                mag = Fraction(m.group('imag') or 1)
                 imag = mag if m.group('sign') == '+' else -mag
                 return real, imag
             m = cls._IMAG_ONLY_RE.match(inner)
             if m:
-                return Fraction(0), Fraction(m.group('imag'))
+                coeff = m.group('imag')
+                if coeff in ('', '+'):
+                    return Fraction(0), Fraction(1)
+                if coeff == '-':
+                    return Fraction(0), Fraction(-1)
+                return Fraction(0), Fraction(coeff)
             raise ValueError(f"Cannot parse Qi string: {s!r}")
 
         # No imaginary unit present: the whole thing is the real part.

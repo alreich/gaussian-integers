@@ -225,6 +225,127 @@ class TestStringRepresentation(unittest.TestCase):
 
 
 # ----------------------------------------------------------------------
+# Parsing a unit with no written coefficient: 'j', '-j', '(1/2+j)', ...
+# (the form used by Python's complex and by hyprat's Hy)
+# ----------------------------------------------------------------------
+
+class TestParseOmittedCoefficient(unittest.TestCase):
+    def tearDown(self):
+        Qi.set_unit_symbol('j')
+
+    def test_bare_unit_collapses_to_zi(self):
+        for text, expected in (('j', Zi(0, 1)), ('-j', Zi(0, -1)),
+                               ('+i', Zi(0, 1)), ('(j)', Zi(0, 1)),
+                               ('(-i)', Zi(0, -1))):
+            q = Qi(text)
+            self.assertIsInstance(q, Zi, text)
+            self.assertEqual(q, expected, text)
+
+    def test_fractional_real_with_bare_unit(self):
+        self.assertEqual(Qi('1/2+j'), Qi('1/2', 1))
+        self.assertEqual(Qi('1/2-j'), Qi('1/2', -1))
+        self.assertEqual(Qi('-1/3+i'), Qi('-1/3', 1))
+        self.assertEqual(Qi('(1/2-j)'), Qi('1/2', -1))
+        self.assertEqual(Qi('(-1/3-i)'), Qi('-1/3', -1))
+        self.assertEqual(Qi('(0.5+j)'), Qi('1/2', 1))
+
+    def test_integer_real_with_bare_unit_collapses(self):
+        self.assertIsInstance(Qi('(-1+j)'), Zi)
+        self.assertEqual(Qi('(-1+j)'), Zi(-1, 1))
+        self.assertEqual(Qi('1-j'), Zi(1, -1))
+
+    def test_explicit_coefficient_one_still_works(self):
+        self.assertEqual(Qi('1/2+1j'), Qi('1/2', 1))
+        self.assertEqual(Qi('1j'), Zi(0, 1))
+        self.assertEqual(Qi('(1/2-1/1j)'), Qi('1/2', -1))
+
+    def test_either_unit_symbol_setting_is_accepted(self):
+        for symbol in ('j', 'i'):
+            Qi.set_unit_symbol(symbol)
+            self.assertEqual(Qi('(1/2-j)'), Qi('1/2', -1))
+            self.assertEqual(Qi('(1/2-i)'), Qi('1/2', -1))
+
+    def test_malformed_strings_still_raise(self):
+        for text in ('', '()', '+', '-', 'jj', 'ji', '1/2+', '1/2++j', '1/2+-j',
+                     '1/2j2', 'k', '1/2+k', '--j', '1/2 + j j', '1//2+j', '1/+j'):
+            with self.assertRaises(ValueError, msg=repr(text)):
+                Qi(text)
+
+    def test_zi_and_qi_agree_on_integer_text(self):
+        for a in range(-3, 4):
+            for b in range(-3, 4):
+                coeff = '' if abs(b) == 1 else str(abs(b))
+                text = f"({a}{'-' if b < 0 else '+'}{coeff}j)" if b else f"({a})"
+                self.assertEqual(Qi(text), Zi(text), text)
+
+
+# ----------------------------------------------------------------------
+# Strings printed by hyprat's Hy (rank 1) are read back exactly
+# ----------------------------------------------------------------------
+
+def _hy_rank1_text(a, b):
+    """The text hyprat prints for the rank 1 value a + b*j (a, b Fractions),
+    reproduced here so the test needs no hyprat: zero terms are dropped, a
+    unit coefficient of 1 is omitted, everything is wrapped in parentheses,
+    and a zero value prints as '(0)'."""
+    parts = []
+    if a != 0:
+        parts.append(str(a))
+    if b != 0:
+        mag = abs(b)
+        body = 'j' if mag == 1 else f"{mag}j"
+        if not parts:
+            parts.append(f"-{body}" if b < 0 else body)
+        else:
+            parts.append(f"{'-' if b < 0 else '+'}{body}")
+    return f"({''.join(parts) if parts else '0'})"
+
+
+class TestParseHyStrings(unittest.TestCase):
+    def test_reference_formatter_matches_known_hy_output(self):
+        F = Fraction
+        self.assertEqual(_hy_rank1_text(F(1, 2), F(-3, 5)), '(1/2-3/5j)')
+        self.assertEqual(_hy_rank1_text(F(1, 2), F(-1)), '(1/2-j)')
+        self.assertEqual(_hy_rank1_text(F(0), F(1, 3)), '(1/3j)')
+        self.assertEqual(_hy_rank1_text(F(0), F(-1, 3)), '(-1/3j)')
+        self.assertEqual(_hy_rank1_text(F(1, 2), F(0)), '(1/2)')
+        self.assertEqual(_hy_rank1_text(F(0), F(0)), '(0)')
+
+    def test_known_awkward_forms(self):
+        self.assertEqual(Qi('(1/2)'), Qi('1/2', 0))
+        self.assertEqual(Qi('(1/3j)'), Qi(0, '1/3'))
+        self.assertEqual(Qi('(-1/3j)'), Qi(0, '-1/3'))
+        self.assertEqual(Qi('(1/2-j)'), Qi('1/2', -1))
+
+    def test_random_values(self):
+        rng = random.Random(2026)
+        for _ in range(500):
+            a = Fraction(rng.randint(-60, 60), rng.randint(1, 12))
+            b = Fraction(rng.randint(-60, 60), rng.randint(1, 12))
+            if rng.random() < 0.15:
+                b = Fraction(rng.choice((-1, 1)))     # force the omitted-1 form
+            if rng.random() < 0.10:
+                a = Fraction(0)
+            if rng.random() < 0.05:
+                b = Fraction(0)
+            self.assertEqual(Qi(_hy_rank1_text(a, b)), Qi(a, b), (a, b))
+
+    def test_against_the_real_hyprat_if_installed(self):
+        try:
+            from hyprat import Hy
+        except ImportError:
+            self.skipTest("hyprat is not installed")
+        Hy.seed(3)
+        for _ in range(200):
+            h = Hy.random(1)
+            self.assertEqual(Qi(str(h)), Qi(h.real, h.imag), str(h))
+        F = Fraction
+        for a, b in [(0, 1), (0, -1), (F(1, 2), -1), (-1, 1), (0, 0),
+                     (F(1, 2), 0), (0, F(-1, 3))]:
+            self.assertEqual(Qi(str(Hy(a, b))), Qi(a, b), (a, b))
+
+
+# ----------------------------------------------------------------------
 # Basic protocol: getitem/unpacking/hash/bool/complex
 # ----------------------------------------------------------------------
 

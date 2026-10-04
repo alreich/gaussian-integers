@@ -83,6 +83,132 @@ class TestInit(unittest.TestCase):
 
 
 # ----------------------------------------------------------------------
+# Parsing a unit with no written coefficient: 'j', '-j', '(1+j)', ...
+# (the form used by Python's complex and by hyprat's Hy)
+# ----------------------------------------------------------------------
+
+class TestParseOmittedCoefficient(unittest.TestCase):
+    def tearDown(self):
+        Zi.set_unit_symbol('j')
+
+    def test_bare_unit(self):
+        for text in ('j', '+j', 'i', '+i', '(j)', '(i)', '(+j)'):
+            self.assertEqual(Zi(text), Zi(0, 1), text)
+
+    def test_negative_bare_unit(self):
+        for text in ('-j', '-i', '(-j)', '(-i)'):
+            self.assertEqual(Zi(text), Zi(0, -1), text)
+
+    def test_pair_with_bare_unit(self):
+        self.assertEqual(Zi('1+j'), Zi(1, 1))
+        self.assertEqual(Zi('1-j'), Zi(1, -1))
+        self.assertEqual(Zi('-1+j'), Zi(-1, 1))
+        self.assertEqual(Zi('-1-i'), Zi(-1, -1))
+        self.assertEqual(Zi('(-1+j)'), Zi(-1, 1))
+        self.assertEqual(Zi('(1-j)'), Zi(1, -1))
+        self.assertEqual(Zi('(0+j)'), Zi(0, 1))
+        self.assertEqual(Zi('(10-i)'), Zi(10, -1))
+
+    def test_explicit_coefficient_one_still_works(self):
+        self.assertEqual(Zi('1j'), Zi(0, 1))
+        self.assertEqual(Zi('(2+1j)'), Zi(2, 1))
+        self.assertEqual(Zi('-1j'), Zi(0, -1))
+
+    def test_matches_python_complex(self):
+        for text in ('j', '-j', '1+j', '1-1j', '(-1+1j)'):
+            self.assertEqual(Zi(text), Zi(complex(text.replace('i', 'j'))), text)
+
+    def test_every_small_value_round_trips_through_complex_style_text(self):
+        # str(complex) style: the unit is never preceded by a bare '+'/'-' sign
+        # alone except when the coefficient is +-1 -- exercise all of them.
+        for a in range(-3, 4):
+            for b in range(-3, 4):
+                coeff = '' if abs(b) == 1 else str(abs(b))
+                imag = f"{'-' if b < 0 else '+'}{coeff}j"
+                if a == 0 and b > 0:
+                    text = f"({coeff}j)" if b else "(0)"
+                elif b == 0:
+                    text = f"({a})"
+                else:
+                    text = f"({a}{imag})"
+                self.assertEqual(Zi(text), Zi(a, b), text)
+
+    def test_either_unit_symbol_setting_is_accepted(self):
+        for symbol in ('j', 'i'):
+            Zi.set_unit_symbol(symbol)
+            self.assertEqual(Zi('(-1+j)'), Zi(-1, 1))
+            self.assertEqual(Zi('(-1+i)'), Zi(-1, 1))
+
+    def test_malformed_strings_still_raise(self):
+        for text in ('', '()', '+', '-', 'jj', 'ji', '1+', '1++j', '1+-j',
+                     '2+3', '1j2', 'k', '1+k', '--j', '+-j', '1 + j j'):
+            with self.assertRaises(ValueError, msg=repr(text)):
+                Zi(text)
+
+    def test_non_integer_text_raises_value_error_with_a_clear_message(self):
+        for text in ('1/2', '(1/2)', '(1/2-j)', '1/2+j', '2.5', '(1+2.5j)'):
+            with self.assertRaises(ValueError) as cm:
+                Zi(text)
+            self.assertIn('Cannot parse Zi string', str(cm.exception), text)
+
+
+# ----------------------------------------------------------------------
+# Strings printed by hyprat's Hy (rank 1) are read back exactly
+# ----------------------------------------------------------------------
+
+def _hy_rank1_text(a, b):
+    """The text hyprat prints for the rank 1 value a + b*j, reproduced here
+    so the test needs no hyprat: terms with a zero coefficient are dropped,
+    a unit coefficient of 1 is omitted, everything is wrapped in
+    parentheses, and a zero value prints as '(0)'."""
+    parts = []
+    if a != 0:
+        parts.append(str(a))
+    if b != 0:
+        mag = abs(b)
+        body = 'j' if mag == 1 else f"{mag}j"
+        if not parts:
+            parts.append(f"-{body}" if b < 0 else body)
+        else:
+            parts.append(f"{'-' if b < 0 else '+'}{body}")
+    return f"({''.join(parts) if parts else '0'})"
+
+
+class TestParseHyStrings(unittest.TestCase):
+    def test_reference_formatter_matches_known_hy_output(self):
+        self.assertEqual(_hy_rank1_text(1, 2), '(1+2j)')
+        self.assertEqual(_hy_rank1_text(0, 1), '(j)')
+        self.assertEqual(_hy_rank1_text(0, -1), '(-j)')
+        self.assertEqual(_hy_rank1_text(-1, 1), '(-1+j)')
+        self.assertEqual(_hy_rank1_text(1, -1), '(1-j)')
+        self.assertEqual(_hy_rank1_text(5, 0), '(5)')
+        self.assertEqual(_hy_rank1_text(0, 0), '(0)')
+
+    def test_grid_of_values(self):
+        for a in range(-4, 5):
+            for b in range(-4, 5):
+                self.assertEqual(Zi(_hy_rank1_text(a, b)), Zi(a, b), (a, b))
+
+    def test_random_values(self):
+        rng = random.Random(2026)
+        for _ in range(300):
+            a, b = rng.randint(-10**6, 10**6), rng.randint(-10**6, 10**6)
+            self.assertEqual(Zi(_hy_rank1_text(a, b)), Zi(a, b), (a, b))
+
+    def test_against_the_real_hyprat_if_installed(self):
+        try:
+            from hyprat import Hy
+        except ImportError:
+            self.skipTest("hyprat is not installed")
+        rng = random.Random(7)
+        for _ in range(200):
+            a, b = rng.randint(-50, 50), rng.randint(-50, 50)
+            self.assertEqual(Zi(str(Hy(a, b))), Zi(a, b), (a, b))
+        for a, b in [(0, 1), (0, -1), (-1, 1), (1, -1), (0, 0), (5, 0)]:
+            self.assertEqual(Zi(str(Hy(a, b))), Zi(a, b), (a, b))
+
+
+# ----------------------------------------------------------------------
 # Basic protocol: repr/str/hash/getitem/bool/complex
 # ----------------------------------------------------------------------
 

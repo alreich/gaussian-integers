@@ -73,13 +73,15 @@ class Zi(Complex):
     # important since a Qi with integer components collapses into a Zi.
     _unit_symbol = 'j'
 
-    # A composite string like '(2-3j)', '3j', or '-2i': an optional signed
-    # real part, an optional signed-imaginary+unit part, at least one of
-    # the two required. Components are plain (possibly signed) integers,
-    # since Zi, unlike Qi, has no fractional part.
+    # A composite string like '(2-3j)', '3j', '-2i', or 'j': an optional
+    # signed real part, an optional signed-imaginary+unit part, at least
+    # one of the two required. Components are plain (possibly signed)
+    # integers, since Zi, unlike Qi, has no fractional part. As in
+    # Python's complex and in the hyprat package's Hy, a coefficient of 1
+    # may be left out in front of the unit: 'j', '-j', '1+j', '(-1-j)'.
     _INT = r'[+-]?\d+'
-    _PAIR_RE = re.compile(rf'^(?P<real>{_INT})(?P<sign>[+-])(?P<imag>\d+)[ij]$')
-    _IMAG_ONLY_RE = re.compile(rf'^(?P<imag>{_INT})[ij]$')
+    _PAIR_RE = re.compile(rf'^(?P<real>{_INT})(?P<sign>[+-])(?P<imag>\d*)[ij]$')
+    _IMAG_ONLY_RE = re.compile(r'^(?P<imag>[+-]?\d*)[ij]$')
 
     def __init__(self, real = None, imag = None) -> None:
         if isinstance(real, str) and imag is None:
@@ -128,8 +130,9 @@ class Zi(Complex):
     @staticmethod
     def _parse_string(s):
         """Parse a full Zi string representation, e.g. '(2-3j)', '3j',
-        '-2i', or a bare real like '4'. Returns an (int, int) pair.
-        Raises ValueError if unparsable."""
+        '-2i', 'j', '(-1+j)', or a bare real like '4'. A coefficient of
+        1 may be left out in front of the unit. Returns an (int, int)
+        pair. Raises ValueError if unparsable."""
         s = s.strip()
         inner = s
         if inner.startswith('(') and inner.endswith(')'):
@@ -139,16 +142,24 @@ class Zi(Complex):
             m = Zi._PAIR_RE.match(inner)
             if m:
                 real = int(m.group('real'))
-                mag = int(m.group('imag'))
+                mag = int(m.group('imag') or 1)
                 imag = mag if m.group('sign') == '+' else -mag
                 return real, imag
             m = Zi._IMAG_ONLY_RE.match(inner)
             if m:
-                return 0, int(m.group('imag'))
+                coeff = m.group('imag')
+                if coeff in ('', '+'):
+                    return 0, 1
+                if coeff == '-':
+                    return 0, -1
+                return 0, int(coeff)
             raise ValueError(f"Cannot parse Zi string: {s!r}")
 
         # No imaginary unit present: the whole thing is the real part.
-        return int(inner), 0
+        try:
+            return int(inner), 0
+        except ValueError:
+            raise ValueError(f"Cannot parse Zi string: {s!r}") from None
 
     @staticmethod
     def _ensure_zi(x):

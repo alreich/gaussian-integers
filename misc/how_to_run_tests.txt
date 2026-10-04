@@ -5,3 +5,23 @@ python -m pytest
 and
 
 python -m pytest -q --doctest-modules src --doctest-glob="*.rst" docs/source/index.rst
+
+
+--------------
+
+ME:
+
+At the time that the errors occurred, I had been running pytest in the environment ('tmp') where I tested the previous 'hyprat' changes. Just now, I changed environments to the usually environment where I develop code ('base') and everything ran fine. 384 passed.
+
+CLAUDE:
+
+That confirms it. The 17 failures came from the `tmp` environment importing the older copy of `gint` that I had you install from GitHub for the `hyprat` testing. The patched code was fine. The 384 passes in `base` are the real result.
+
+If you want `tmp` to work again for `hyprat` testing, either of these fixes it:
+
+- **Keep it, point it at your clone:** `pip uninstall gint`, then `pip install -e /path/to/gaussian-integers`. It will then always pick up whatever is in your working tree.
+- **Reinstall from GitHub:** run `pip install --upgrade --force-reinstall --no-deps "git+https://github.com/alreich/gaussian-integers.git"` once the parser patch is pushed.
+
+Before you push, you could also run the doctests in `gaussian-integers` (`pytest --doctest-modules src/gint`) to match what its CI does. I got 50 passed on my side.
+
+Once the push is done and CI is green, both repos will be in sync. The only open item from our plan is the optional `Zi.to_hy()` / `Qi.to_hy()` shortcuts, which I'd leave until you've lived with the current conversions for a while.
