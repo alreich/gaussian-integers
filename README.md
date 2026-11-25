@@ -31,7 +31,7 @@ or directly from GitHub:
 pip install git+https://github.com/alreich/gaussian-integers.git
 ```
 
-Requires Python 3.9 or later. Documentation: https://gint-project.readthedocs.io/en/latest/
+Requires Python 3.10 or later. Documentation: https://gint-project.readthedocs.io/en/latest/
 
 Just for fun, the following figure is a plot of Gaussian integers, Gaussian primes, and non-Gaussian primes.
 

@@ -7,7 +7,7 @@ name = "gint"
 dynamic = ["version"]   # single source of truth: gint.__version__ in src/gint/__init__.py
 description = "Gaussian integers (Zi), Gaussian rationals (Qi), and Gaussian-integer RSA (crypto)"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Alfred J. Reich" }]
