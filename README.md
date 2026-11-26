@@ -114,6 +114,26 @@ A Zi can be created from two integers or floats (floats are rounded) or a single
 
 ### Qi Construction
 
+But first, a simple rule for printing and parsing `Qi`:
+
+**"Coefficient first, then unit symbol"**
+
+So, in the example below, `Qi` parses the string "3/4j" as the expression (3/4)j.
+
+
+```python
+>>> qi1 = Qi('1/5', '3/4'); print(f"{qi1 = }")
+>>> print(f"Printing: {str(qi1) = }")
+>>> print(f" Parsing: {Qi('1/5+3/4j') == qi1 = }")
+```
+
+    qi1 = Qi('1/5', '3/4')
+    Printing: str(qi1) = '(1/5+3/4j)'
+     Parsing: Qi('1/5+3/4j') == qi1 = True
+
+
+More examples of `Qi` construction:
+
 
 ```python
 >>> q    = Qi(2.4, 3.25)      ; print(f"{    q = } == {q}")
